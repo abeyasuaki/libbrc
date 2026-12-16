@@ -1,0 +1,12 @@
+# Rust build output
+/target/
+
+# .NET build output
+bin/
+obj/
+.vs/
+
+# Car Scanner recordings may contain personal data
+# (GPS track, adapter MAC address); never commit them.
+*.brc
+/data/
