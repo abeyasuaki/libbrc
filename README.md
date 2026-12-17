@@ -145,7 +145,26 @@ The Rust crate is portable. The C API and the .NET wrapper are built and
 tested on Windows x64, and the NuGet package contains only the Windows x64
 `brc.dll`, so .NET applications must run as x64 processes.
 
+## Acknowledgments
+
+libbrc was written with reference to these projects, which also read Car
+Scanner recordings:
+
+| Project | Language | License |
+|---|---|---|
+| [Exerra/carscanner-parser](https://github.com/Exerra/carscanner-parser) | TypeScript | MIT |
+| [rorph/BRC](https://github.com/rorph/BRC) | Python | None stated |
+| [zatakon/car_scanner_brc_parser](https://github.com/zatakon/car_scanner_brc_parser) | Python | MIT |
+
+They were used only as sources of information about the file format; no
+code was copied from them. The license texts of the MIT-licensed projects
+are in [`third-party-licenses`](third-party-licenses).
+
 ## License
 
-Licensed under either of the MIT License or the Apache License, Version 2.0,
+Licensed under either of
+
+- the MIT License ([LICENSE-MIT](LICENSE-MIT)), or
+- the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)),
+
 at your option.
