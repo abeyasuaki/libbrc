@@ -116,7 +116,7 @@ pub(crate) struct Diagnostics {
 
 impl Diagnostics {
     /// Records one occurrence.
-    pub(crate) fn add(&mut self, kind: DiagnosticKind, offset: usize, channel: Option<u32>) {
+    pub(crate) fn add(&mut self, kind: DiagnosticKind, offset: u64, channel: Option<u32>) {
         match self.index.entry((kind, channel)) {
             Entry::Occupied(entry) => {
                 let diagnostic = &mut self.list[*entry.get()];
@@ -124,7 +124,7 @@ impl Diagnostics {
             }
             Entry::Vacant(entry) => {
                 entry.insert(self.list.len());
-                self.list.push(Diagnostic { kind, offset: offset as u64, channel, count: 1 });
+                self.list.push(Diagnostic { kind, offset, channel, count: 1 });
             }
         }
     }

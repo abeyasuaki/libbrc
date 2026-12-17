@@ -18,6 +18,8 @@ mod time;
 
 use std::path::Path;
 
+use recording::Collector;
+
 pub use error::{Diagnostic, DiagnosticKind, End, Error};
 pub use reader::{Located, Reader, Record};
 pub use recording::{Channel, ChannelDef, DtcEvent, GpsTrack, Header, Recording};
@@ -30,7 +32,13 @@ pub use time::{dotnet_ticks_to_ns, ns_to_dotnet_ticks};
 /// Returns an error only if the header cannot be read. Problems after the
 /// header are reported by [`Recording::end`] and [`Recording::diagnostics`].
 pub fn parse(data: &[u8]) -> Result<Recording, Error> {
-    todo!()
+    let (header, mut reader) = Reader::new(data)?;
+    let mut collector = Collector::default();
+    for record in reader.by_ref() {
+        collector.push(record);
+    }
+    let (end, diagnostics) = reader.finish();
+    Ok(collector.finish(header, end, diagnostics))
 }
 
 /// Reads a file and parses it with [`parse`].
@@ -40,5 +48,6 @@ pub fn parse(data: &[u8]) -> Result<Recording, Error> {
 /// Returns [`Error::Io`] if the file cannot be read, and otherwise the same
 /// errors as [`parse`].
 pub fn parse_file(path: impl AsRef<Path>) -> Result<Recording, Error> {
-    todo!()
+    let data = std::fs::read(path).map_err(Error::Io)?;
+    parse(&data)
 }

@@ -134,14 +134,14 @@ impl<'a> Reader<'a> {
         let version_pos = cursor.pos();
         let version = cursor.i32().map_err(|fail| header_error(fail, version_pos))?;
         if version != SUPPORTED_VERSION {
-            diagnostics.add(DiagnosticKind::UnsupportedVersion(version), version_pos, None);
+            diagnostics.add(DiagnosticKind::UnsupportedVersion(version), version_pos as u64, None);
         }
 
         let mut text = || {
             let pos = cursor.pos();
             let text = cursor.text().map_err(|fail| header_error(fail, pos))?;
             if !text.valid {
-                diagnostics.add(DiagnosticKind::InvalidUtf8, pos, None);
+                diagnostics.add(DiagnosticKind::InvalidUtf8, pos as u64, None);
             }
             Ok::<_, Error>(text.value)
         };
@@ -213,7 +213,7 @@ impl<'a> Reader<'a> {
         };
 
         for pos in invalid_utf8 {
-            self.diagnostics.add(DiagnosticKind::InvalidUtf8, pos, channel);
+            self.diagnostics.add(DiagnosticKind::InvalidUtf8, pos as u64, channel);
         }
         // Only inputs over 4 GiB can hold longer records.
         let len = u32::try_from(self.cursor.pos() - start).unwrap_or(u32::MAX);

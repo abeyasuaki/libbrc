@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 
-use crate::error::{Diagnostic, Diagnostics, End};
+use crate::error::{Diagnostic, DiagnosticKind, Diagnostics, End};
 use crate::reader::{Located, Record};
+use crate::time::{NS_PER_SECOND, NS_PER_TICK, seconds_to_ticks};
 
 /// The header of a recording.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +33,11 @@ impl Header {
     /// to treat the local wall-clock time as UTC. Returns `None` if `t` is not
     /// finite or the result is out of range.
     pub fn unix_ns(&self, t: f64, utc_offset_seconds: i32) -> Option<i64> {
-        todo!()
+        let ticks = seconds_to_ticks(t)?;
+        // Exact in i128; only the result has to fit in i64.
+        let ns = i128::from(self.start_time_ns) + i128::from(ticks) * i128::from(NS_PER_TICK)
+            - i128::from(utc_offset_seconds) * i128::from(NS_PER_SECOND);
+        i64::try_from(ns).ok()
     }
 }
 
@@ -101,43 +106,43 @@ pub struct Recording {
 impl Recording {
     /// The header.
     pub fn header(&self) -> &Header {
-        todo!()
+        &self.header
     }
 
     /// The channels, in order of the first appearance of their definition or
     /// value.
     pub fn channels(&self) -> &[Channel] {
-        todo!()
+        &self.channels
     }
 
     /// The channel with the given ID.
     pub fn channel(&self, id: u32) -> Option<&Channel> {
-        todo!()
+        self.index.get(&id).map(|&index| &self.channels[index])
     }
 
     /// The GPS fixes; `None` if the file has no GPS record.
     pub fn gps(&self) -> Option<&GpsTrack> {
-        todo!()
+        self.gps.as_ref()
     }
 
     /// The DTC events (experimental).
     pub fn dtcs(&self) -> &[DtcEvent] {
-        todo!()
+        &self.dtcs
     }
 
     /// The diagnostics, in order of first occurrence.
     pub fn diagnostics(&self) -> &[Diagnostic] {
-        todo!()
+        &self.diagnostics
     }
 
     /// How reading the records ended.
     pub fn end(&self) -> &End {
-        todo!()
+        &self.end
     }
 
     /// Whether the records ended exactly at the end of the input.
     pub fn is_complete(&self) -> bool {
-        todo!()
+        self.end == End::Complete
     }
 }
 
@@ -154,16 +159,62 @@ pub(crate) struct Collector {
 impl Collector {
     /// Adds one record.
     pub(crate) fn push(&mut self, record: Located<Record>) {
-        todo!()
+        let offset = record.offset;
+        match record.item {
+            Record::SensorDef { id, name, short_name, unit_code } => {
+                let channel = self.channel_mut(id);
+                let redefined = channel.def.is_some();
+                channel.def = Some(ChannelDef { name, short_name, unit_code });
+                if redefined {
+                    self.diagnostics.add(DiagnosticKind::Redefinition, offset, Some(id));
+                }
+            }
+            Record::Value { t, id, value } => {
+                let channel = self.channel_mut(id);
+                let undefined = channel.def.is_none();
+                let backwards = channel.t.last().is_some_and(|&last| t < last);
+                channel.t.push(t);
+                channel.value.push(value);
+                if undefined {
+                    self.diagnostics.add(DiagnosticKind::ValueBeforeDefinition, offset, Some(id));
+                }
+                if backwards {
+                    self.diagnostics.add(DiagnosticKind::NonMonotonicTime, offset, Some(id));
+                }
+            }
+            Record::Gps { t, lat, lon } => {
+                let gps = self.gps.get_or_insert_with(|| GpsTrack {
+                    t: Vec::new(),
+                    lat: Vec::new(),
+                    lon: Vec::new(),
+                });
+                gps.t.push(t);
+                gps.lat.push(lat);
+                gps.lon.push(lon);
+            }
+            Record::Dtc { time_ns, json } => self.dtcs.push(DtcEvent { time_ns, json }),
+        }
     }
 
-    /// Builds the recording.
+    /// Builds the recording; `diagnostics` are those of the reader.
     pub(crate) fn finish(self, header: Header, end: End, diagnostics: Diagnostics) -> Recording {
-        todo!()
+        Recording {
+            header,
+            channels: self.channels,
+            index: self.index,
+            gps: self.gps,
+            dtcs: self.dtcs,
+            diagnostics: diagnostics.merge(self.diagnostics),
+            end,
+        }
     }
 
-    /// The channel with the given ID, created at the end if it is new.
-    fn channel_mut(&mut self, id: u32) -> (&mut Channel, bool) {
-        todo!()
+    /// The channel with the given ID, appended if it is new.
+    fn channel_mut(&mut self, id: u32) -> &mut Channel {
+        let index = *self.index.entry(id).or_insert_with(|| {
+            self.channels.push(Channel { id, def: None, t: Vec::new(), value: Vec::new() });
+            self.channels.len() - 1
+        });
+        &mut self.channels[index]
     }
 }
