@@ -162,5 +162,9 @@ are in [`third-party-licenses`](third-party-licenses).
 
 ## License
 
-Licensed under either of the MIT License or the Apache License, Version 2.0,
+Licensed under either of
+
+- the MIT License ([LICENSE-MIT](LICENSE-MIT)), or
+- the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)),
+
 at your option.
