@@ -20,6 +20,10 @@ public sealed class BrcRecording
         Diagnostics = diagnostics;
         End = end;
         _channelsById = new Dictionary<uint, BrcChannel>(channels.Count);
+        foreach (var channel in channels)
+        {
+            _channelsById.Add(channel.Id, channel);
+        }
     }
 
     /// <summary>The header.</summary>
@@ -41,8 +45,8 @@ public sealed class BrcRecording
     public BrcEnd End { get; }
 
     /// <summary>Whether the records ended exactly at the end of the input.</summary>
-    public bool IsComplete => throw new NotImplementedException();
+    public bool IsComplete => End.Kind == BrcEndKind.Complete;
 
     /// <summary>The channel with the given ID, or <see langword="null"/>.</summary>
-    public BrcChannel? FindChannel(uint id) => throw new NotImplementedException();
+    public BrcChannel? FindChannel(uint id) => _channelsById.GetValueOrDefault(id);
 }

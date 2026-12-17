@@ -17,6 +17,10 @@
     <NativeDir>$(RepoRoot)target\release\</NativeDir>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="LibBrc.Tests" />
+  </ItemGroup>
+
   <!-- The native library; copied next to the assembly and packed for win-x64, the only platform it is built for. -->
   <ItemGroup>
     <None Include="$(NativeDir)brc.dll" Link="brc.dll" Visible="false"
