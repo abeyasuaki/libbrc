@@ -113,8 +113,15 @@ impl<'a> Reader<'a> {
 
     /// Reads the remaining records and returns how reading ended, with the
     /// diagnostics.
-    pub(crate) fn finish(self) -> (End, Diagnostics) {
-        todo!()
+    pub(crate) fn finish(mut self) -> (End, Diagnostics) {
+        // Every call to `next` either returns a record or sets `end`.
+        let end = loop {
+            if let Some(end) = self.end {
+                break end;
+            }
+            self.next();
+        };
+        (end, self.diagnostics)
     }
 
     /// Reads the header; the magic string has already been checked.
@@ -153,7 +160,64 @@ impl<'a> Reader<'a> {
 
     /// Reads the record at the cursor. On failure, returns how reading ends.
     fn read_record(&mut self) -> Result<Located<Record>, End> {
-        todo!()
+        let start = self.cursor.pos();
+        if self.cursor.is_at_end() {
+            return Err(End::Complete);
+        }
+        let offset = start as u64;
+        let fail = |fail: Fail| match fail {
+            Fail::Truncated => End::Truncated { offset },
+            Fail::Invalid => End::Malformed { offset },
+        };
+
+        let cursor = &mut self.cursor;
+        // Invalid UTF-8 is reported only once the record is complete.
+        let mut invalid_utf8 = Vec::new();
+        let mut text = |cursor: &mut Cursor<'_>| {
+            let pos = cursor.pos();
+            let Text { value, valid } = cursor.text().map_err(fail)?;
+            if !valid {
+                invalid_utf8.push(pos);
+            }
+            Ok(value)
+        };
+
+        let tag = cursor.u32().map_err(fail)?;
+        let (item, channel) = match tag {
+            TAG_SENSOR_DEF => {
+                let id = cursor.u32().map_err(fail)?;
+                let name = text(cursor)?;
+                let short_name = text(cursor)?;
+                let unit_code = cursor.i32().map_err(fail)?;
+                (Record::SensorDef { id, name, short_name, unit_code }, Some(id))
+            }
+            TAG_VALUE => {
+                let t = cursor.f64().map_err(fail)?;
+                let id = cursor.u32().map_err(fail)?;
+                let value = cursor.f64().map_err(fail)?;
+                (Record::Value { t, id, value }, None)
+            }
+            TAG_GPS => {
+                let t = cursor.f64().map_err(fail)?;
+                let lat = cursor.f64().map_err(fail)?;
+                let lon = cursor.f64().map_err(fail)?;
+                (Record::Gps { t, lat, lon }, None)
+            }
+            TAG_DTC => {
+                let ticks = cursor.i64().map_err(fail)?;
+                let time_ns = dotnet_ticks_to_ns(ticks).ok_or(End::Malformed { offset })?;
+                let json = text(cursor)?;
+                (Record::Dtc { time_ns, json }, None)
+            }
+            tag => return Err(End::UnknownTag { offset, tag }),
+        };
+
+        for pos in invalid_utf8 {
+            self.diagnostics.add(DiagnosticKind::InvalidUtf8, pos, channel);
+        }
+        // Only inputs over 4 GiB can hold longer records.
+        let len = u32::try_from(self.cursor.pos() - start).unwrap_or(u32::MAX);
+        Ok(Located { offset, len, item })
     }
 }
 
@@ -161,7 +225,16 @@ impl Iterator for Reader<'_> {
     type Item = Located<Record>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        todo!()
+        if self.end.is_some() {
+            return None;
+        }
+        match self.read_record() {
+            Ok(record) => Some(record),
+            Err(end) => {
+                self.end = Some(end);
+                None
+            }
+        }
     }
 }
 
