@@ -11,6 +11,9 @@ publish.workspace = true
 # Produces brc.dll, brc.dll.lib and brc.lib on Windows.
 name = "brc"
 crate-type = ["cdylib", "staticlib"]
+# The C API is documented in include/brc.h, and rustdoc output would
+# collide with that of the core crate, which has the same library name.
+doc = false
 
 [dependencies]
 # Renamed because this library is also named brc.
