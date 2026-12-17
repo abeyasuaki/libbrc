@@ -1,0 +1,20 @@
+[package]
+name = "brc-ffi"
+description = "C API of the brc crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# Produces brc.dll, brc.dll.lib and brc.lib on Windows.
+name = "brc"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+# Renamed because this library is also named brc.
+brc_core = { package = "brc", path = "../brc" }
+
+[lints]
+workspace = true
