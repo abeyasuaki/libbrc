@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>LibBrc</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Reader for the .brc recordings of the Car Scanner OBD-II app</Description>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\'))</RepoRoot>
+    <NativeDir>$(RepoRoot)target\release\</NativeDir>
+  </PropertyGroup>
+
+  <!-- The native library; copied next to the assembly and packed for win-x64, the only platform it is built for. -->
+  <ItemGroup>
+    <None Include="$(NativeDir)brc.dll" Link="brc.dll" Visible="false"
+          CopyToOutputDirectory="PreserveNewest"
+          Pack="true" PackagePath="runtimes/win-x64/native/" />
+  </ItemGroup>
+
+  <!-- Builds brc.dll with Cargo first. Pass -p:BuildNative=false to use an existing one. -->
+  <Target Name="BuildNative" BeforeTargets="BeforeBuild" Condition="'$(BuildNative)' != 'false'">
+    <!-- Cargo reports its own warnings; a failure still fails the build through the exit code. -->
+    <Exec Command="cargo build --release -p brc-ffi" WorkingDirectory="$(RepoRoot)"
+          IgnoreStandardErrorWarningFormat="true" StandardErrorImportance="low" />
+  </Target>
+
+</Project>
