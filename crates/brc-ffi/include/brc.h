@@ -12,6 +12,12 @@
  * A parsed recording never changes, so it can be read from several threads
  * at the same time. Strings are UTF-8 with an explicit length; they are also
  * NUL-terminated, but may contain NUL bytes taken from the file.
+ *
+ * NULL arguments: the functions that take a handle and return brc_status
+ * return BRC_E_INVALID_ARGUMENT if `rec` or `out` is NULL, and leave `*out`
+ * unchanged on any failure. The brc_*_count() functions return 0, and the
+ * functions that return void do nothing, if a pointer is NULL. brc_parse()
+ * describes its own rules.
  */
 #ifndef BRC_H
 #define BRC_H
@@ -59,6 +65,9 @@ typedef struct brc_str {
  * On failure, stores NULL in `*out` and, if `err` is not NULL, the details
  * in `*err`. Problems after the header do not fail; see brc_recording_end()
  * and brc_diagnostic_at().
+ *
+ * `out` must not be NULL, and `data` may be NULL only if `len` is 0 (which
+ * fails with BRC_E_EMPTY); otherwise returns BRC_E_INVALID_ARGUMENT.
  */
 brc_status brc_parse(const uint8_t *data, size_t len, brc_recording **out, brc_error *err);
 
@@ -71,6 +80,7 @@ typedef struct brc_header {
     int64_t start_time_ns;      /* local wall-clock time, nanoseconds since 1970-01-01 */
 } brc_header;
 
+/* Does nothing if `rec` or `out` is NULL. */
 void brc_recording_header(const brc_recording *rec, brc_header *out);
 
 /*
@@ -91,7 +101,10 @@ typedef struct brc_channel {
     const double *value;
 } brc_channel;
 
-/* Channels are in order of the first appearance of their definition or value. */
+/*
+ * Channels are in order of the first appearance of their definition or value.
+ * brc_channel_count() returns 0 if `rec` is NULL.
+ */
 size_t     brc_channel_count(const brc_recording *rec);
 brc_status brc_channel_at(const brc_recording *rec, size_t index, brc_channel *out);
 brc_status brc_channel_by_id(const brc_recording *rec, uint32_t id, brc_channel *out);
@@ -110,6 +123,7 @@ typedef struct brc_dtc {
     brc_str json;
 } brc_dtc;
 
+/* Returns 0 if `rec` is NULL. */
 size_t     brc_dtc_count(const brc_recording *rec);
 brc_status brc_dtc_at(const brc_recording *rec, size_t index, brc_dtc *out);
 
@@ -129,6 +143,7 @@ typedef struct brc_diagnostic {
     int64_t  detail;            /* kind-specific, e.g. the version for BRC_DIAG_UNSUPPORTED_VERSION */
 } brc_diagnostic;
 
+/* Returns 0 if `rec` is NULL. */
 size_t     brc_diagnostic_count(const brc_recording *rec);
 brc_status brc_diagnostic_at(const brc_recording *rec, size_t index, brc_diagnostic *out);
 
@@ -143,6 +158,7 @@ typedef struct brc_end {
     uint32_t tag;               /* valid for BRC_END_UNKNOWN_TAG only */
 } brc_end;
 
+/* Does nothing if `rec` or `out` is NULL. */
 void brc_recording_end(const brc_recording *rec, brc_end *out);
 
 uint32_t brc_abi_version(void);
