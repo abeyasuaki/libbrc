@@ -40,7 +40,9 @@ fn truncating_the_sample_keeps_the_complete_records() {
     let records: Vec<_> =
         reader.by_ref().map(|r| (r.offset, r.offset + u64::from(r.len))).collect();
     assert_eq!(reader.end(), Some(&End::Complete));
-    let header_len = records[0].0;
+    // A recording without records has nothing to cut around; the header
+    // tests cover truncated headers.
+    let Some(&(header_len, _)) = records.first() else { return };
     let ends: Vec<u64> = records.iter().map(|&(_, end)| end).collect();
 
     // Every byte would take hours in a debug build; cut around evenly

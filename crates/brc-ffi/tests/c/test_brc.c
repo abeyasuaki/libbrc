@@ -35,14 +35,20 @@ typedef struct buffer {
     size_t len;
 } buffer;
 
+/* Every write goes through put(), which stops the program on overflow. */
 static void put(buffer *b, const void *data, size_t n) {
+    if (n > sizeof b->bytes - b->len) {
+        fprintf(stderr, "the test file does not fit in the buffer\n");
+        exit(2);
+    }
     memcpy(b->bytes + b->len, data, n);
     b->len += n;
 }
 
 static void put_le(buffer *b, uint64_t v, size_t n) {
     for (size_t i = 0; i < n; i++) {
-        b->bytes[b->len++] = (uint8_t)(v >> (8 * i));
+        uint8_t byte = (uint8_t)(v >> (8 * i));
+        put(b, &byte, 1);
     }
 }
 
@@ -55,7 +61,11 @@ static void put_f64(buffer *b, double v) {
 /* A string shorter than 128 bytes, with a 1-byte length prefix. */
 static void put_str(buffer *b, const char *s) {
     size_t n = strlen(s);
-    b->bytes[b->len++] = (uint8_t)n;
+    if (n >= 128) {
+        fprintf(stderr, "put_str supports strings shorter than 128 bytes only\n");
+        exit(2);
+    }
+    put_le(b, n, 1);
     put(b, s, n);
 }
 
@@ -119,7 +129,7 @@ static int str_is(brc_str s, const char *expected) {
 }
 
 static void test_recording(void) {
-    static buffer b;
+    buffer b = {0};
     put_header(&b);
     put_sensor_def(&b, 12, "Engine speed", "RPM", 6);
     put_value(&b, 1.0, 12, 800.0);
@@ -219,11 +229,20 @@ static int summarize(const char *path) {
         fprintf(stderr, "cannot open %s\n", path);
         return 1;
     }
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    /* ftell returns -1 on failure, e.g. for files over 2 GiB on Windows. */
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1L;
+    if (size < 0 || fseek(f, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "cannot get the size of %s\n", path);
+        fclose(f);
+        return 1;
+    }
     uint8_t *data = malloc(size > 0 ? (size_t)size : 1);
-    size_t len = data != NULL ? fread(data, 1, (size_t)size, f) : 0;
+    if (data == NULL) {
+        fprintf(stderr, "cannot allocate %ld bytes\n", size);
+        fclose(f);
+        return 1;
+    }
+    size_t len = fread(data, 1, (size_t)size, f);
     fclose(f);
 
     brc_recording *rec = NULL;
