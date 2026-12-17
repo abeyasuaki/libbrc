@@ -24,7 +24,13 @@ public static unsafe class Brc
         if (status != Native.Ok)
         {
             var message = new ReadOnlySpan<byte>(error.Message, 256);
-            message = message[..message.IndexOf((byte)0)];
+            // brc.dll always terminates the message; without a NUL, keep
+            // the whole buffer rather than hide the error.
+            int nul = message.IndexOf((byte)0);
+            if (nul >= 0)
+            {
+                message = message[..nul];
+            }
             throw new BrcException((BrcErrorCode)error.Code, (long)error.Offset, Encoding.UTF8.GetString(message));
         }
 
