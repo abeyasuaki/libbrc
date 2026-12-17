@@ -5,6 +5,7 @@ use std::iter::FusedIterator;
 use crate::cursor::{Cursor, Fail, Text};
 use crate::error::{Diagnostic, DiagnosticKind, Diagnostics, End, Error};
 use crate::recording::Header;
+use crate::time::dotnet_ticks_to_ns;
 
 /// The magic string with its length prefix.
 const MAGIC: &[u8; 17] = b"\x10CARSCANNERRECORD";
@@ -91,19 +92,23 @@ impl<'a> Reader<'a> {
     ///
     /// Returns an error if the header cannot be read.
     pub fn new(data: &'a [u8]) -> Result<(Header, Self), Error> {
-        todo!()
+        check_magic(data)?;
+        let mut cursor = Cursor::new(data);
+        let mut diagnostics = Diagnostics::default();
+        let header = Self::read_header(&mut cursor, &mut diagnostics)?;
+        Ok((header, Self { cursor, end: None, diagnostics }))
     }
 
     /// How reading ended; `None` until the iterator has returned `None`.
     pub fn end(&self) -> Option<&End> {
-        todo!()
+        self.end.as_ref()
     }
 
     /// Diagnostics about the format version and invalid UTF-8 found so far.
     ///
     /// Diagnostics about channels are produced by [`parse`](crate::parse).
     pub fn diagnostics(&self) -> &[Diagnostic] {
-        todo!()
+        self.diagnostics.as_slice()
     }
 
     /// Reads the remaining records and returns how reading ended, with the
@@ -112,9 +117,38 @@ impl<'a> Reader<'a> {
         todo!()
     }
 
-    /// Reads the header fields after checking the magic string.
-    fn read_header(cursor: &mut Cursor<'_>, diagnostics: &mut Diagnostics) -> Result<Header, Error> {
-        todo!()
+    /// Reads the header; the magic string has already been checked.
+    fn read_header(
+        cursor: &mut Cursor<'_>,
+        diagnostics: &mut Diagnostics,
+    ) -> Result<Header, Error> {
+        cursor.bytes(MAGIC.len()).map_err(|_| Error::TruncatedHeader)?;
+
+        let version_pos = cursor.pos();
+        let version = cursor.i32().map_err(|fail| header_error(fail, version_pos))?;
+        if version != SUPPORTED_VERSION {
+            diagnostics.add(DiagnosticKind::UnsupportedVersion(version), version_pos, None);
+        }
+
+        let mut text = || {
+            let pos = cursor.pos();
+            let text = cursor.text().map_err(|fail| header_error(fail, pos))?;
+            if !text.valid {
+                diagnostics.add(DiagnosticKind::InvalidUtf8, pos, None);
+            }
+            Ok::<_, Error>(text.value)
+        };
+        let vin = text()?;
+        let car_name = text()?;
+        let profile = text()?;
+        let adapter = text()?;
+
+        let time_pos = cursor.pos();
+        let ticks = cursor.i64().map_err(|fail| header_error(fail, time_pos))?;
+        let start_time_ns =
+            dotnet_ticks_to_ns(ticks).ok_or(Error::InvalidHeader { offset: time_pos as u64 })?;
+
+        Ok(Header { version, vin, car_name, profile, adapter, start_time_ns })
     }
 
     /// Reads the record at the cursor. On failure, returns how reading ends.
@@ -132,3 +166,26 @@ impl Iterator for Reader<'_> {
 }
 
 impl FusedIterator for Reader<'_> {}
+
+/// Checks the magic string at the start of the input.
+fn check_magic(data: &[u8]) -> Result<(), Error> {
+    if data.is_empty() {
+        return Err(Error::Empty);
+    }
+    let n = data.len().min(MAGIC.len());
+    if data[..n] != MAGIC[..n] {
+        return Err(Error::NotBrc);
+    }
+    if n < MAGIC.len() {
+        return Err(Error::TruncatedHeader);
+    }
+    Ok(())
+}
+
+/// The error for a header field at `offset` that could not be read.
+fn header_error(fail: Fail, offset: usize) -> Error {
+    match fail {
+        Fail::Truncated => Error::TruncatedHeader,
+        Fail::Invalid => Error::InvalidHeader { offset: offset as u64 },
+    }
+}

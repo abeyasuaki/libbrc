@@ -56,7 +56,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// Reads `n` bytes.
-    fn bytes(&mut self, n: usize) -> Result<&'a [u8], Fail> {
+    pub(crate) fn bytes(&mut self, n: usize) -> Result<&'a [u8], Fail> {
         let bytes = self.rest().get(..n).ok_or(Fail::Truncated)?;
         self.pos += n;
         Ok(bytes)
